@@ -1,0 +1,77 @@
+CHANGES - Asset optimizations (WebP, lazy-loading, SW and server tweaks)
+Updated: 2025-10-08
+
+Summary
+-------
+I implemented asset loading optimizations for this repo: WebP images, cache-control tweaks, service worker cache bump and strategies, lazy-loading for audio, and helper scripts to convert and serve optimized assets. Below is the exact list of files I modified/added and a one-line description for each so you can review or revert easily.
+
+Files changed/added
+-------------------
+1) public/style.css
+   - Purpose: Prefer WebP background image with PNG fallback. Changed the CSS background to use WeatherBackground.webp first.
+
+2) public/index.html
+   - Purpose: Preload improvements and cache-busting. Changes:
+     - Replaced image preload with stylesheet preload (avoids 'preload not used' warnings).
+     - Added cache-busting query strings to CSS/JS (?v=2).
+     - Added an opt-in dev helper: visiting /?flush=true will unregister service workers, clear caches and reload so fresh assets are pulled.
+
+3) public/sw.js
+   - Purpose: Service worker updates. Changes:
+     - Bumped cache version (app-cache-v2.0.0) to force clients to update.
+     - Added WebP assets to the CORE_ASSETS precache list.
+     - Updated caching strategies (stale-while-revalidate for assets, network-first for API, cache trimming, skipWaiting/clients.claim usage).
+
+4) public/script.js
+   - Purpose: Frontend behaviour updates.
+     - Ensured lazy-loading of background audio (audio source set on first interaction).
+     - SW registration/update handling remains present (the file ensures SW registration happens on load and notifies on updates).
+
+5) scripts/convert-images.js  (new)
+   - Purpose: Node script to convert PNG/JPG assets to WebP using `sharp`. Use to regenerate .webp files locally.
+   - Usage: `npm run images:convert` (added as an npm script).
+
+6) scripts/serve-static.js  (new)
+   - Purpose: Lightweight static server (Express) to serve the `public/` folder with compression and cache headers. Useful for testing frontend-only changes on port 3003.
+   - Usage: `node scripts/serve-static.js` (PORT can be set via env var).
+
+7) server.js
+   - Purpose: Server-side improvements for asset delivery and robustness. Changes:
+     - Enabled `compression()` middleware for gzip/deflate.
+     - Set long Cache-Control headers on static asset responses (public, max-age=31536000, immutable).
+     - Added early listener diagnostics and guards to improve startup visibility while debugging.
+
+8) package.json
+   - Purpose: Added helper scripts and dependencies (e.g., `sharp`, `compression`) and `images:convert` script.
+
+Additional generated/created assets
+----------------------------------
+- public/assets/WeatherBackground.webp  (generated WebP build for the main background)
+- public/assets/gssoc logo.webp          (generated WebP build for logo)
+
+Quick verification steps (recommended)
+--------------------------------------
+1) Confirm WebP served (PowerShell):
+   Invoke-WebRequest -Uri "http://localhost:3003/assets/WeatherBackground.webp" -UseBasicParsing -TimeoutSec 5 |
+     Select-Object StatusCode, @{Name='ContentType';Expression={$_.Headers['Content-Type']}}, @{Name='Bytes';Expression={$_.RawContentLength}}
+   - Expect: StatusCode 200 and Content-Type image/webp
+
+2) Force fresh assets using the dev helper (unregister SW + clear caches):
+   - Open in browser: http://localhost:3003/?flush=true
+     This will unregister any registered service worker, clear caches, and reload the page so the updated CSS/JS/WebP files are fetched.
+
+3) Manual DevTools method:
+   - DevTools → Application → Service Workers → Unregister
+   - DevTools → Application → Clear storage → check all → Clear site data
+   - Hard reload (Ctrl+Shift+R)
+   - Inspect Network tab for `/assets/WeatherBackground.webp` and confirm Content-Type `image/webp`.
+
+Notes and next steps
+--------------------
+- If you want the dynamic API endpoints available on the same port (so clicking "Get Weather" uses a local API), I can start and debug the full Express server (`node server.js`). The static server (`scripts/serve-static.js`) is meant for fast frontend verification without running the full backend.
+- I added cache-busting query strings for CSS/JS; if you're still seeing old styles, use the `/?flush=true` approach or unregister the SW via DevTools.
+- If you'd like I can also add an Express middleware to auto-serve `.webp` files when the client's Accept header supports it — that avoids changing references across files.
+
+If you'd like a copy of this list in another format (markdown or PR-ready changelog), tell me which format and I'll add it.
+
+-- end of CHANGES-ASSETS.txt
